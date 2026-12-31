@@ -98,6 +98,10 @@ fun NotificationSettingsScreen(prefs: UserPrefs, onBack: () -> Unit, actions: Ac
     val inboxMarks by prefs.inboxMarks.collectAsStateWithLifecycle()
     var blocked by remember { mutableStateOf(!RunNotifier.canPost(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { blocked = !RunNotifier.canPost(context) }
+    fun batteryLimited() = !(context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+        .isIgnoringBatteryOptimizations(context.packageName)
+    var delayed by remember { mutableStateOf(batteryLimited()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { delayed = batteryLimited() }
     var pickTime by remember { mutableStateOf<TimeField?>(null) }
     var testSent by remember { mutableStateOf<Boolean?>(null) }
 
@@ -129,6 +133,19 @@ fun NotificationSettingsScreen(prefs: UserPrefs, onBack: () -> Unit, actions: Ac
                             external = true,
                             titleColor = MaterialTheme.colorScheme.error,
                         ) { openSystemNotificationSettings(context) }
+                    }
+                }
+                if (master && delayed) {
+                    row {
+                        NavSetting(
+                            "Notifications may arrive late",
+                            subtitle = "Android is saving battery on GitPlay. Set it to Unrestricted (or Don’t optimise).",
+                            external = true,
+                        ) {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
+                        }
                     }
                 }
             }

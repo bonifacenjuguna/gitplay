@@ -5,6 +5,15 @@
   One "- Title: what changed" line per note. See VERSIONING.md.
 -->
 
+## v3.1.0-alpha.4 — 2026-12-31
+- Workflow logs: read a finished job’s log with timestamps, show only errors, copy it, save it as .txt or download every log as a ZIP
+- Run details: start times on the run and on each step
+- Live updates: an open repository picks up pushes, new branches and issue changes by itself, and Home updates after your changes and when you come back
+- Deleted runs: they no longer reappear in the Actions list
+- Repository times: the list uses the newer time once you have opened a repository
+- Downloads: a message confirms every download has started
+- Notifications: a new row warns when battery saving may delay them and opens the setting
+
 ## v3.1.0-alpha.3 — 2026-12-24
 - Archives: browse inside ZIP, JAR, APK, AAR, 7z, TAR, RAR and more, search them and open the files inside, with a password when needed
 - Documents and media: read the text of Word, Excel, PowerPoint, OpenDocument and EPUB files, view PDFs, play audio and video, preview fonts

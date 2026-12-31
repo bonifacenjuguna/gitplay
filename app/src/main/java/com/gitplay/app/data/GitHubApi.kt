@@ -63,6 +63,16 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface GitHubApi {
+    /** Plain-text log of one job (GitHub redirects to its file host). */
+    @retrofit2.http.Streaming
+    @Headers("Cache-Control: no-store")
+    @GET("repos/{owner}/{repo}/actions/jobs/{job_id}/logs")
+    suspend fun getJobLog(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("job_id") jobId: Long,
+    ): retrofit2.Response<ResponseBody>
+
     // ----- Account -----
     @GET("user")
     suspend fun getUser(): GhUser

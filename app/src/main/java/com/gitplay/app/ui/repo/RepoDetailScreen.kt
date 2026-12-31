@@ -110,6 +110,8 @@ fun RepoDetailScreen(vm: RepoDetailViewModel, actions: Actions, prefs: com.gitpl
     val activeRuns = runList.items.count { !it.isFinished }
     LaunchedEffect(Unit) { vm.runs.ensureLoaded() }
     com.gitplay.app.ui.components.AutoRefresh(if (activeRuns > 0 || expectingRun) 5 else 30) { vm.refreshRunsLive() }
+    // Pushes, merges and new issues made elsewhere appear on their own.
+    com.gitplay.app.ui.components.AutoRefresh(20) { vm.checkForChanges() }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(tab) {

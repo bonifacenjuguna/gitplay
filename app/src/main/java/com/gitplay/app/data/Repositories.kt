@@ -399,6 +399,7 @@ class GitHubRepository(private val api: GitHubApi) {
             fetched.copy(permissions = GhPermissions(admin = true, maintain = true, push = true, triage = true, pull = true))
         } else fetched
         repoCache["$owner/$name".lowercase()] = resolved
+        _repoSeen.tryEmit(resolved)
         return resolved
     }
 
@@ -468,6 +469,27 @@ class GitHubRepository(private val api: GitHubApi) {
         if (e.code() == 409) emptyList() else throw e // empty repository
     }
 
+    /** Every repository just fetched on its own: the freshest copy there is, so lists can use it too. */
+    private val _repoSeen = MutableSharedFlow<GhRepo>(extraBufferCapacity = 16)
+    val repoSeen: SharedFlow<GhRepo> = _repoSeen.asSharedFlow()
+
+    /** Runs deleted this session. GitHub can keep listing one for a while, so it is filtered out here. */
+    private val deletedRunIds: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The last [keep] lines of a job's log. GitHub has it only once the job has finished. */
+    suspend fun jobLog(owner: String, name: String, jobId: Long, keep: Int = 5_000): List<String> = withContext(Dispatchers.IO) {
+        val response = api.getJobLog(owner, name, jobId)
+        if (!response.isSuccessful) throw HttpException(response)
+        val lines = ArrayDeque<String>()
+        response.body()?.use { body ->
+            body.charStream().buffered().forEachLine {
+                lines.addLast(it)
+                if (lines.size > keep) lines.removeFirst()
+            }
+        }
+        lines.toList()
+    }
+
     suspend fun commit(owner: String, name: String, sha: String): GhCommitFull = api.getCommit(owner, name, sha)
 
     // ----- Issues & pull requests -----
@@ -505,7 +527,7 @@ class GitHubRepository(private val api: GitHubApi) {
         } catch (e: HttpException) {
             if (e.code() == 404) return emptyList<GhRun>() to 0 else throw e
         }
-        return r.runs to r.totalCount
+        return r.runs.filterNot { it.id in deletedRunIds } to r.totalCount
     }
 
     suspend fun run(owner: String, name: String, runId: Long, fresh: Boolean = false): GhRun =
@@ -516,7 +538,7 @@ class GitHubRepository(private val api: GitHubApi) {
 
     /** Newest runs of a repository, revalidated against the server (see [GitHubApi.pollRuns]). */
     suspend fun pollRuns(owner: String, name: String): List<GhRun> = try {
-        api.pollRuns(owner, name).runs
+        api.pollRuns(owner, name).runs.filterNot { it.id in deletedRunIds }
     } catch (e: HttpException) {
         if (e.code() == 404) emptyList() else throw e
     }
@@ -1681,6 +1703,7 @@ class GitHubRepository(private val api: GitHubApi) {
     suspend fun deleteRun(owner: String, name: String, runId: Long) {
         val response = api.deleteRun(owner, name, runId)
         if (response.code() != 404) ensureOk(response)
+        deletedRunIds.add(runId)
         _deletedRuns.tryEmit(runId)
     }
 

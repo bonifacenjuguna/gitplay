@@ -105,6 +105,9 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var logJob by remember { mutableStateOf<GhJob?>(null) }
+    logJob?.let { job -> JobLogDialog(vm.owner, vm.name, job) { logJob = null } }
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
@@ -207,7 +210,14 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
                         }
                     }
                     item(key = "jobs-title") {
-                        Text("Jobs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
+                        Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Jobs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            if (s.data.isFinished) {
+                                TextButton(onClick = { com.gitplay.app.ui.downloads.Downloads.startRunLogs(context, vm.owner, vm.name, vm.runId) }) {
+                                    Text("All logs (ZIP)")
+                                }
+                            }
+                        }
                     }
                     when (val j = jobsState) {
                         UiState.Loading -> item(key = "jobs-loading") {
@@ -245,7 +255,7 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
                                         else -> 2
                                     }
                                 }
-                                items(ordered.size, key = { ordered[it].id }) { JobBlock(ordered[it]) }
+                                items(ordered.size, key = { ordered[it].id }) { i -> JobBlock(ordered[i]) { logJob = ordered[i] } }
                             }
                         }
                     }
@@ -277,6 +287,7 @@ private fun RunHeader(run: GhRun, failures: List<FailedJob>) {
                 run.event.ifBlank { null },
                 run.actor?.login?.let { "by $it" },
                 if (run.runAttempt > 1) "attempt ${run.runAttempt}" else null,
+                (run.runStartedAt ?: run.createdAt)?.let { dateTime(it) },
             ).joinToString(" · "),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -297,7 +308,7 @@ private fun RunHeader(run: GhRun, failures: List<FailedJob>) {
 }
 
 @Composable
-private fun JobBlock(job: GhJob) {
+private fun JobBlock(job: GhJob, onLog: () -> Unit) {
     val failed = job.conclusion in FAILED_CONCLUSIONS
     var expanded by rememberSaveable(job.id) { mutableStateOf(failed || job.status == "in_progress") }
     Column(Modifier.fillMaxWidth().rowRule()) {
@@ -319,6 +330,7 @@ private fun JobBlock(job: GhJob) {
                     color = if (failed) StatusColors.Closed else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (job.status == "completed" && job.conclusion != "skipped") TextButton(onClick = onLog) { Text("Log") }
             if (job.steps.isNotEmpty()) {
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -353,6 +365,9 @@ private fun StepRow(step: GhStep) {
             },
             fontWeight = if (failed) FontWeight.SemiBold else FontWeight.Normal,
         )
+        clockTime(step.startedAt)?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         stepDurationMillis(step.startedAt, step.completedAt)?.takeIf { it >= 1000 }?.let {
             Text(formatDuration(it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -223,7 +223,10 @@ class RepoDetailViewModel(
             runs.update { old ->
                 val byId = fresh.associateBy { it.id }
                 val known = old.mapTo(HashSet()) { it.id }
-                fresh.filterNot { it.id in known } + old.map { byId[it.id] ?: it }
+                // A row that should be on the first page but isn't was deleted on GitHub: drop it.
+                val oldest = if (fresh.size < 20) "" else fresh.minOf { it.createdAt.orEmpty() }
+                val kept = old.filter { it.id in byId || it.createdAt.orEmpty() < oldest }
+                fresh.filterNot { it.id in known } + kept.map { byId[it.id] ?: it }
             }
         }
     }
@@ -353,10 +356,45 @@ class RepoDetailViewModel(
         loadReadme()
         loadBranches()
         viewModelScope.launch { safeCall { gitHub.repo(owner, name) }.onSuccess { _info.value = UiState.Success(it) } }
-        if (commits.state.value.loaded) commits.refresh()
+        if (commits.state.value.loaded) commits.reload()
         if (releases.state.value.loaded) releases.reload()
-        if (issues.state.value.loaded) issues.refresh()
-        if (pulls.state.value.loaded) pulls.refresh()
+        if (issues.state.value.loaded) issues.reload()
+        if (pulls.state.value.loaded) pulls.reload()
+    }
+
+    private var checkJob: Job? = null
+
+    /**
+     * Asks only for the repository itself (free while unchanged) and, when it moved, quietly reloads the parts
+     * that changed. No spinners, and the folder, branch and tab stay where they are.
+     */
+    fun checkForChanges() {
+        if (checkJob?.isActive == true) return
+        val before = (_info.value as? UiState.Success)?.data ?: return
+        checkJob = viewModelScope.launch {
+            val now = safeCall { gitHub.repo(owner, name) }.getOrNull() ?: return@launch
+            if (now == before) return@launch
+            _info.value = UiState.Success(now)
+            if (now.pushedAt != before.pushedAt) {
+                cache.clear()
+                val path = _path.value
+                val ref = _ref.value
+                safeCall { gitHub.contents(owner, name, path, ref) }.onSuccess {
+                    if (path == _path.value && ref == _ref.value) {
+                        cache[path] = it
+                        _contents.value = UiState.Success(it)
+                    }
+                }
+                safeCall { gitHub.readme(owner, name, ref) }.onSuccess { if (ref == _ref.value) _readme.value = UiState.Success(it) }
+                safeCall { gitHub.branches(owner, name) }.onSuccess { _branches.value = UiState.Success(it) }
+                commits.quietReload()
+                releases.quietReload()
+            }
+            if (now.openIssues != before.openIssues || now.pushedAt != before.pushedAt) {
+                issues.quietReload()
+                pulls.quietReload()
+            }
+        }
     }
 
     /** Fetches this screen again, staying on the same folder, branch and tab. */

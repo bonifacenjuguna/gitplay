@@ -444,6 +444,21 @@ object Downloads {
 
     // ---------- Starting a download ----------
 
+    /** Every log of a workflow run, one text file per job, zipped by GitHub. */
+    fun startRunLogs(context: Context, owner: String, repo: String, runId: Long) {
+        val app = context.applicationContext as GitPlayApp
+        val url = "https://api.github.com/repos/$owner/$repo/actions/runs/$runId/logs".toHttpUrl()
+        enqueue(app, "logs", "$repo-run-$runId-logs.zip", "application/zip", Request.Builder().url(url).cacheControl(NO_STORE).build(), expected = -1)
+    }
+
+    /** One job's full log as a .txt file, which GitPlay's editor can open. */
+    fun startJobLog(context: Context, owner: String, repo: String, jobId: Long, job: String) {
+        val app = context.applicationContext as GitPlayApp
+        val safe = job.replace(Regex("[^A-Za-z0-9._-]+"), "-").ifBlank { "job" }
+        val url = "https://api.github.com/repos/$owner/$repo/actions/jobs/$jobId/logs".toHttpUrl()
+        enqueue(app, "$job log", "$repo-$safe-$jobId.txt", "text/plain", Request.Builder().url(url).cacheControl(NO_STORE).build(), expected = -1)
+    }
+
     /** A repository as a ZIP. */
     /** A file a workflow built (an APK, say). GitHub always wraps it in a zip. */
     fun startArtifact(context: Context, owner: String, repo: String, id: Long, artifact: String) {
@@ -537,7 +552,7 @@ object Downloads {
         _active.update { it + ActiveDownload(id, key, fileName, 0, expected) }
         ensureChannel(app)
         post(app, id, progressNotification(app, id, fileName, 0, expected))
-        toastIfNoNotification(app, "Downloading $label…")
+        toast(app, "Downloading $label…") // said on screen too: the notification is easy to miss
 
         jobs[id] = scope.launch {
             try {

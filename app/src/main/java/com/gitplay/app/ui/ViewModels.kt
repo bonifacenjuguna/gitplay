@@ -325,6 +325,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 last = token
             }
         }
+        // A change made in the app (a commit, a merge, a new repository) shows on Home without a manual refresh.
+        viewModelScope.launch {
+            gitHub.writes.collectLatest {
+                delay(1_500) // GitHub needs a moment before its lists agree
+                refreshQuietly(reposNow = true)
+            }
+        }
+        // Opening a repository fetches a newer copy than the list has: use it, so both show the same time.
+        viewModelScope.launch {
+            gitHub.repoSeen.collect { fresh ->
+                fun patch(list: List<GhRepo>) = list.map { if (it.id == fresh.id) fresh else it }
+                _repos.update { it.copy(repos = patch(it.repos)) }
+                _orgRepos.update { all -> all.mapValues { (_, v) -> v.copy(repos = patch(v.repos)) } }
+            }
+        }
     }
 
     private fun reset() {
@@ -355,6 +370,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (awaitingInstall) {
             awaitingInstall = false
             load(refresh = true)
+            return
+        }
+        // Back from another app or the browser: pick up what changed there, the profile picture included.
+        refreshQuietly(reposNow = true)
+        if (_user.value is UiState.Success) viewModelScope.launch {
+            safeCall { gitHub.user() }.onSuccess {
+                _user.value = UiState.Success(it)
+                container.tokenStore.register(it.login, it.name, it.avatarUrl)
+            }
         }
     }
 
