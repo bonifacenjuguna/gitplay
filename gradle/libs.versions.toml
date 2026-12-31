@@ -1,6 +1,6 @@
 [versions]
-agp = "8.13.0"
-kotlin = "2.2.20"
+agp = "9.3.1"
+kotlin = "2.4.21"
 composeBom = "2025.10.00"
 material3 = "1.5.0-alpha06"
 coreKtx = "1.17.0"
@@ -47,9 +47,9 @@ zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 junrar = { module = "com.github.junrar:junrar", version.ref = "junrar" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

@@ -36,7 +36,7 @@ Also included: Spaces for organizations, Projects boards, releases, gists, Explo
 
 ## 🚀 Build it
 
-**You need:** Android Studio (Narwhal or newer), JDK 17 and Android SDK 36.
+**You need:** JDK 17 or newer (21 works), Android SDK 36 with Build Tools 36.0.0, and an Android Studio that supports Android Gradle plugin 9.3.
 
 ### 1. Create a GitHub App
 

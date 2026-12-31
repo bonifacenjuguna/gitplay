@@ -5,6 +5,9 @@
   One "- Title: what changed" line per note. See VERSIONING.md.
 -->
 
+## v3.1.0-alpha.6 — 2026-12-31
+- Build tools: moved to Android Gradle plugin 9.3.1 and Kotlin 2.4.21, for Gradle 9.9.1
+
 ## v3.1.0-alpha.5 — 2026-12-31
 - Log timestamps: off by default, also hidden beside steps, switched on from the three dots in the log viewer
 - Log viewer: find text, fold sections, wrap lines, jump to the first error or the end, and share
