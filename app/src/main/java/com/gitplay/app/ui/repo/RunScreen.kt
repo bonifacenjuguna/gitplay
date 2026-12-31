@@ -107,7 +107,10 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
     var askDelete by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var logJob by remember { mutableStateOf<GhJob?>(null) }
-    logJob?.let { job -> JobLogDialog(vm.owner, vm.name, job, errorsFirst = job.conclusion in FAILED_CONCLUSIONS) { logJob = null } }
+    var logStep by remember { mutableStateOf<GhStep?>(null) }
+    var logToError by remember { mutableStateOf(false) }
+    fun openLog(job: GhJob, step: GhStep? = null, toError: Boolean = false) { logStep = step; logToError = toError; logJob = job }
+    logJob?.let { job -> JobLogDialog(vm.owner, vm.name, job, logStep, logToError) { logJob = null } }
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
@@ -197,7 +200,7 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
                     if (s.data.isFinished) item(key = "quick") {
                         val broken = (jobsState as? UiState.Success)?.data?.firstOrNull { it.conclusion in FAILED_CONCLUSIONS }
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (broken != null) androidx.compose.material3.FilledTonalButton(onClick = { logJob = broken }) { Text("See the error") }
+                            if (broken != null) androidx.compose.material3.FilledTonalButton(onClick = { openLog(broken, toError = true) }) { Text("See the error") }
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 val summary = listOfNotNull(
                                     "${vm.owner}/${vm.name}: ${workflowLabel(s.data)} ${runLabel(s.data).lowercase()}",
@@ -270,7 +273,7 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
                                         else -> 2
                                     }
                                 }
-                                items(ordered.size, key = { ordered[it].id }) { i -> JobBlock(ordered[i]) { logJob = ordered[i] } }
+                                items(ordered.size, key = { ordered[it].id }) { i -> JobBlock(ordered[i]) { step -> openLog(ordered[i], step) } }
                             }
                         }
                     }
@@ -323,7 +326,7 @@ private fun RunHeader(run: GhRun, failures: List<FailedJob>) {
 }
 
 @Composable
-private fun JobBlock(job: GhJob, onLog: () -> Unit) {
+private fun JobBlock(job: GhJob, onLog: (GhStep?) -> Unit) {
     val failed = job.conclusion in FAILED_CONCLUSIONS
     var expanded by rememberSaveable(job.id) { mutableStateOf(failed || job.status == "in_progress") }
     Column(Modifier.fillMaxWidth().rowRule()) {
@@ -345,7 +348,7 @@ private fun JobBlock(job: GhJob, onLog: () -> Unit) {
                     color = if (failed) StatusColors.Closed else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (job.status == "completed" && job.conclusion != "skipped") TextButton(onClick = onLog) { Text("Log") }
+            if (job.status == "completed" && job.conclusion != "skipped") TextButton(onClick = { onLog(null) }) { Text("Log") }
             if (job.steps.isNotEmpty()) {
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -355,18 +358,28 @@ private fun JobBlock(job: GhJob, onLog: () -> Unit) {
             }
         }
         if (expanded && job.steps.isNotEmpty()) {
-            Column(Modifier.padding(start = 34.dp, bottom = 10.dp)) { job.steps.forEach { StepRow(it) } }
+            Column(Modifier.padding(start = 34.dp, bottom = 10.dp)) {
+                job.steps.forEach { step ->
+                    // GitHub has a log only once the whole job is over, and none for a skipped step.
+                    val readable = job.status == "completed" && step.conclusion != "skipped"
+                    StepRow(step, if (readable) ({ onLog(step) }) else null)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StepRow(step: GhStep) {
+private fun StepRow(step: GhStep, onOpen: (() -> Unit)?) {
     val failed = step.conclusion in FAILED_CONCLUSIONS
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.gitplay.app.GitPlayApp
     val timestamps by app.container.prefs.logTimestamps.collectAsStateWithLifecycle()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 3.dp),
+        Modifier
+            .fillMaxWidth()
+            .then(if (onOpen != null) Modifier.clickable(onClickLabel = "Open log", onClick = onOpen) else Modifier)
+            .heightIn(min = 40.dp)
+            .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

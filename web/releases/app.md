@@ -5,6 +5,11 @@
   One "- Title: what changed" line per note. See VERSIONING.md.
 -->
 
+## v3.1.0-alpha.7 — 2026-12-31
+- Log viewer: a solid full screen with line numbers, wrapped lines and the log’s own colours, fixing text drawn over the run page
+- Steps: tap a step to read its part of the log, then copy, share or save it
+- See the error: opens the whole log at the first error
+
 ## v3.1.0-alpha.6 — 2026-12-31
 - Build tools: moved to Android Gradle plugin 9.3.1 and Kotlin 2.4.21, for Gradle 9.9.1
 
