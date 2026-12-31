@@ -3,6 +3,8 @@
 package com.gitplay.app.ui.repo
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -101,6 +103,8 @@ fun LazyListScope.actionsTab(vm: RepoDetailViewModel, actions: Actions, watch: W
         val muted by watch.prefs.mutedRepos.collectAsStateWithLifecycle()
         // Recomputed whenever the toggles, the scope or the mute list change.
         val repoOn = remember(repoToggles, scope, muted) { watch.prefs.notifiesRepo(vm.owner, vm.name) }
+        var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(RunFilter.ALL) }
+        var branch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
         Column(Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) {
             NotifyRepoRow(
                 on = repoOn && masterOn,
@@ -113,7 +117,17 @@ fun LazyListScope.actionsTab(vm: RepoDetailViewModel, actions: Actions, watch: W
                 state.items.isEmpty() -> MessageState(painterResource(Ic.Play), "No workflow runs", "GitHub Actions hasn’t run in this repository.")
                 else -> {
                     if (canWrite) RunCleanupRow(vm)
-                    state.items.forEach { run ->
+                    val branches = state.items.mapNotNull { it.headBranch }.distinct()
+                    val inBranch = state.items.filter { branch.isEmpty() || it.headBranch == branch }
+                    RunFilters(inBranch, show, { show = it }, branches, branch) { branch = it }
+                    val visible = inBranch.filter(show::matches)
+                    if (visible.isEmpty()) Text(
+                        "No runs like that among those loaded.",
+                        Modifier.padding(vertical = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    visible.forEach { run ->
                         RunRow(
                             run = run,
                             watched = run.id in watchedIds,
@@ -161,6 +175,51 @@ private fun NotifyRepoRow(on: Boolean, masterOn: Boolean, onChange: (Boolean) ->
         }
         Switch(checked = on, onCheckedChange = null)
     }
+}
+
+private enum class RunFilter(val label: String) {
+    ALL("All"), FAILED("Failed"), ACTIVE("Running"), PASSED("Passed");
+
+    fun matches(run: GhRun) = when (this) {
+        ALL -> true
+        FAILED -> run.conclusion == "failure" || run.conclusion == "timed_out" || run.conclusion == "startup_failure"
+        ACTIVE -> !run.isFinished
+        PASSED -> run.conclusion == "success"
+    }
+}
+
+/** Status and branch chips, with the pass rate of the loaded runs underneath. */
+@Composable
+private fun RunFilters(
+    runs: List<GhRun>,
+    show: RunFilter,
+    onShow: (RunFilter) -> Unit,
+    branches: List<String>,
+    branch: String,
+    onBranch: (String) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RunFilter.entries.forEach { f -> FilterChip(show == f, { onShow(f) }, { Text(f.label) }) }
+        if (branches.size > 1 || branch.isNotEmpty()) Box {
+            FilterChip(branch.isNotEmpty(), { picking = true }, { Text(branch.ifEmpty { "Branch" }, maxLines = 1) })
+            DropdownMenu(picking, { picking = false }) {
+                DropdownMenuItem({ Text("All branches") }, { picking = false; onBranch("") })
+                branches.forEach { b -> DropdownMenuItem({ Text(b) }, { picking = false; onBranch(b) }) }
+            }
+        }
+    }
+    val passed = runs.count(RunFilter.PASSED::matches)
+    val judged = passed + runs.count(RunFilter.FAILED::matches)
+    if (judged > 0) Text(
+        "$passed of $judged recent runs passed",
+        Modifier.padding(vertical = 4.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 internal fun runColor(run: GhRun): Color = when {
@@ -215,6 +274,7 @@ private fun RunRow(
                         run.headBranch,
                         run.event.ifBlank { null },
                         relativeTime(run.createdAt).ifBlank { null },
+                        if (unfinished) null else com.gitplay.app.notify.runDurationMillis(run)?.let { com.gitplay.app.notify.formatDuration(it) },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

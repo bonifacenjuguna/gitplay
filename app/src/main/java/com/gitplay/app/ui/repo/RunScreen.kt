@@ -107,7 +107,7 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
     var askDelete by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var logJob by remember { mutableStateOf<GhJob?>(null) }
-    logJob?.let { job -> JobLogDialog(vm.owner, vm.name, job) { logJob = null } }
+    logJob?.let { job -> JobLogDialog(vm.owner, vm.name, job, errorsFirst = job.conclusion in FAILED_CONCLUSIONS) { logJob = null } }
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
@@ -194,6 +194,21 @@ fun RunScreen(vm: RunViewModel, watch: WatchController, actions: Actions) {
                     contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 24.dp),
                 ) {
                     item(key = "header") { RunHeader(s.data, failures) }
+                    if (s.data.isFinished) item(key = "quick") {
+                        val broken = (jobsState as? UiState.Success)?.data?.firstOrNull { it.conclusion in FAILED_CONCLUSIONS }
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (broken != null) androidx.compose.material3.FilledTonalButton(onClick = { logJob = broken }) { Text("See the error") }
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                val summary = listOfNotNull(
+                                    "${vm.owner}/${vm.name}: ${workflowLabel(s.data)} ${runLabel(s.data).lowercase()}",
+                                    s.data.headBranch?.let { "Branch: $it" },
+                                    failures.takeIf { it.isNotEmpty() }?.joinToString("\n") { "Failed: ${it.line()}" },
+                                    webUrl,
+                                ).joinToString("\n")
+                                com.gitplay.app.ui.components.shareText(context, summary)
+                            }) { Text("Share summary") }
+                        }
+                    }
                     if (artifacts.isNotEmpty() || s.data.isFinished) {
                         item(key = "artifacts") {
                             Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
@@ -348,6 +363,8 @@ private fun JobBlock(job: GhJob, onLog: () -> Unit) {
 @Composable
 private fun StepRow(step: GhStep) {
     val failed = step.conclusion in FAILED_CONCLUSIONS
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.gitplay.app.GitPlayApp
+    val timestamps by app.container.prefs.logTimestamps.collectAsStateWithLifecycle()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -365,7 +382,7 @@ private fun StepRow(step: GhStep) {
             },
             fontWeight = if (failed) FontWeight.SemiBold else FontWeight.Normal,
         )
-        clockTime(step.startedAt)?.let {
+        clockTime(step.startedAt)?.takeIf { timestamps }?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         stepDurationMillis(step.startedAt, step.completedAt)?.takeIf { it >= 1000 }?.let {

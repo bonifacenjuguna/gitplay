@@ -5,6 +5,12 @@
   One "- Title: what changed" line per note. See VERSIONING.md.
 -->
 
+## v3.1.0-alpha.5 — 2026-12-31
+- Log timestamps: off by default, also hidden beside steps, switched on from the three dots in the log viewer
+- Log viewer: find text, fold sections, wrap lines, jump to the first error or the end, and share
+- Failed runs: See the error opens the broken job’s log, and Share summary sends what failed
+- Actions list: filter by status or branch, see how long each run took and how many recent runs passed
+
 ## v3.1.0-alpha.4 — 2026-12-31
 - Workflow logs: read a finished job’s log with timestamps, show only errors, copy it, save it as .txt or download every log as a ZIP
 - Run details: start times on the run and on each step

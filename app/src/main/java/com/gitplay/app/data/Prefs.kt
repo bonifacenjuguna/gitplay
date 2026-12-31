@@ -584,6 +584,16 @@ class UserPrefs(context: Context) {
     val inboxGroupByDay: StateFlow<Boolean> = _inboxGroupByDay.asStateFlow()
     fun setInboxGroupByDay(on: Boolean) { sp.edit().putBoolean(KEY_INBOX_GROUP, on).apply(); _inboxGroupByDay.value = on }
 
+    private val _logTimestamps = MutableStateFlow(sp.getBoolean("log_timestamps", false))
+    /** Log viewer: show the time beside each line. Off unless asked for. */
+    val logTimestamps: StateFlow<Boolean> = _logTimestamps.asStateFlow()
+    fun setLogTimestamps(on: Boolean) { sp.edit().putBoolean("log_timestamps", on).apply(); _logTimestamps.value = on }
+
+    private val _logWrap = MutableStateFlow(sp.getBoolean("log_wrap", false))
+    /** Log viewer: wrap long lines instead of scrolling sideways. */
+    val logWrap: StateFlow<Boolean> = _logWrap.asStateFlow()
+    fun setLogWrap(on: Boolean) { sp.edit().putBoolean("log_wrap", on).apply(); _logWrap.value = on }
+
     private val _recentRuns = MutableStateFlow(readFinished())
     /** Runs GitPlay recently notified about, newest first. */
     val recentRuns: StateFlow<List<FinishedRun>> = _recentRuns.asStateFlow()
